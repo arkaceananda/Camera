@@ -2,6 +2,8 @@ package com.arka.camera.engine.capture
 
 import com.arka.camera.engine.api.EngineConfig
 import com.arka.camera.engine.api.EngineState
+import com.arka.camera.engine.format.GyroSample
+import com.arka.camera.engine.muxer.MotionPhotoMp4MetadataReader
 import com.arka.camera.engine.muxer.MotionPhotoReader
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.currentTime
@@ -69,10 +71,35 @@ class CaptureControllerTest {
         assertTrue(controller.state.value is EngineState.Failed)
     }
 
+    @Test
+    fun `capture injects gyro metadata track into the muxed mp4`() = runTest {
+        val gyro = listOf(
+            GyroSample(0, 0.1f, -0.2f, 9.81f),
+            GyroSample(16_667, 0.05f, 0.0f, -1.5f),
+        )
+        val recorder = FakeRecorder(mutableListOf())
+        val controller = CaptureController(FakeStillSource(mutableListOf()), recorder)
+
+        val result = controller.capture(
+            config = EngineConfig(motionDurationMs = 3_000L, includeAudio = true),
+            stillTimestampUs = { 1_396_532L },
+            gyroSamples = gyro,
+        )
+
+        val parsed = MotionPhotoReader.read(result.motionPhoto.bytes)
+        assertNotNull(parsed)
+        val mp4 = parsed!!.videoBytes
+        // The muxed MP4 now carries the gyro metadata track.
+        val readBack = MotionPhotoMp4MetadataReader.read(mp4)
+        assertEquals(gyro.size, readBack.size)
+        assertEquals(gyro, readBack)
+    }
+
     private class FakeStillSource(private val events: MutableList<String>) : StillImageSource {
         override suspend fun captureJpeg(): ByteArray {
             events += "still"
-            return byteArrayOf(0xFF.toByte(), 0xD8.toByte()) + "exif".toByteArray() +
+            return byteArrayOf(0xFF.toByte(), 0xD8.toByte()) +
+                "exif".toByteArray() +
                 byteArrayOf(0xFF.toByte(), 0xD9.toByte())
         }
     }
@@ -84,7 +111,8 @@ class CaptureControllerTest {
     private class FakeRecorder(private val events: MutableList<String>) : MotionVideoRecorder {
         var audioEnabled: Boolean? = null
         var cancelled: Boolean = false
-        val mp4: ByteArray = byteArrayOf(0, 0, 0, 24) + "ftypmp42".toByteArray() + ByteArray(16)
+        // Well-formed minimal MP4: ftyp(24) + moov(8) + mdat(16), consistent box sizes.
+        val mp4: ByteArray = minimalMp4()
 
         override suspend fun start(includeAudio: Boolean) {
             events += "start"
@@ -100,4 +128,44 @@ class CaptureControllerTest {
             cancelled = true
         }
     }
+}
+
+/* ---------- shared test fixtures (top-level, file scope) ---------- */
+
+/** ftyp + empty moov + mdat, consistent box sizes for metadata injection round-trip. */
+private fun minimalMp4(): ByteArray {
+    val ftyp = buildFullBox("ftyp", 0, 0,
+        "isom".toByteArray() + int32Bytes(0) + "mp42".toByteArray() + "isom".toByteArray())
+    val moov = buildFullBox("moov", 0, 0, ByteArray(0))
+    val mdat = buildFullBox("mdat", 0, 0, ByteArray(8))
+    return ftyp + moov + mdat
+}
+
+private fun buildFullBox(type: String, version: Int, flags: Int, content: ByteArray): ByteArray {
+    val size = 8 + 4 + content.size
+    val typeBytes = type.toByteArray()
+    val out = ByteArray(size)
+    var p = 0
+    writeInt32(out, p, size); p += 4
+    System.arraycopy(typeBytes, 0, out, p, 4); p += 4
+    out[p] = version.toByte()
+    out[p + 1] = (flags shr 16).toByte()
+    out[p + 2] = (flags shr 8).toByte()
+    out[p + 3] = flags.toByte()
+    p += 4
+    System.arraycopy(content, 0, out, p, content.size)
+    return out
+}
+
+private fun writeInt32(buf: ByteArray, off: Int, value: Int) {
+    buf[off] = (value shr 24).toByte()
+    buf[off + 1] = (value shr 16).toByte()
+    buf[off + 2] = (value shr 8).toByte()
+    buf[off + 3] = value.toByte()
+}
+
+private fun int32Bytes(value: Int): ByteArray {
+    val b = ByteArray(4)
+    writeInt32(b, 0, value)
+    return b
 }

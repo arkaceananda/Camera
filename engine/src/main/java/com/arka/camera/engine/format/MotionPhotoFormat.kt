@@ -1,7 +1,10 @@
 package com.arka.camera.engine.format
 
 /** Metadata that describes where the motion video starts in the container. */
-data class MotionPhotoMetadata(val stillTimestampUs: Long) {
+data class MotionPhotoMetadata(
+    val stillTimestampUs: Long,
+    val gyroSamples: List<GyroSample> = emptyList(),
+) {
     init {
         require(stillTimestampUs >= 0) { "stillTimestampUs must be non-negative: $stillTimestampUs" }
     }

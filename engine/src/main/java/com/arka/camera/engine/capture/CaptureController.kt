@@ -3,8 +3,10 @@ package com.arka.camera.engine.capture
 import com.arka.camera.engine.api.CaptureResult
 import com.arka.camera.engine.api.EngineConfig
 import com.arka.camera.engine.api.EngineState
+import com.arka.camera.engine.format.GyroSample
 import com.arka.camera.engine.format.MotionPhotoMetadata
 import com.arka.camera.engine.muxer.MotionPhotoFile
+import com.arka.camera.engine.muxer.MotionPhotoMp4MetadataWriter
 import com.arka.camera.engine.muxer.MotionPhotoMuxer
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,7 +23,11 @@ class CaptureController(
     private val _state = MutableStateFlow<EngineState>(EngineState.Idle)
     val state: StateFlow<EngineState> = _state.asStateFlow()
 
-    suspend fun capture(config: EngineConfig, stillTimestampUs: () -> Long): CaptureResult {
+    suspend fun capture(
+        config: EngineConfig,
+        stillTimestampUs: () -> Long,
+        gyroSamples: List<GyroSample> = emptyList(),
+    ): CaptureResult {
         _state.value = EngineState.Recording
         var recordingActive = false
         try {
@@ -37,7 +43,13 @@ class CaptureController(
             val mp4 = recorder.stop()
             recordingActive = false
 
-            val result = CaptureResult(mux(jpeg, mp4, MotionPhotoMetadata(timestampUs)))
+            // Inject the gyroscope metadata track into the MP4 before XMP indexes it, so
+            // Item:Length in XMP matches the final MP4 byte length.
+            val mp4WithMetadata = MotionPhotoMp4MetadataWriter.inject(mp4, gyroSamples)
+
+            val result = CaptureResult(
+                mux(jpeg, mp4WithMetadata, MotionPhotoMetadata(timestampUs, gyroSamples)),
+            )
             _state.value = EngineState.Ready(result)
             return result
         } catch (t: Throwable) {
