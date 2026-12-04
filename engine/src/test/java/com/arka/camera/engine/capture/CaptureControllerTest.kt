@@ -32,7 +32,7 @@ class CaptureControllerTest {
 
         val result = controller.capture(
             config = EngineConfig(motionDurationMs = 3_000L, includeAudio = true),
-            stillTimestampUs = 1_396_532L,
+            stillTimestampUs = { 1_396_532L },
         )
 
         assertEquals(3_000L, currentTime)
@@ -52,7 +52,7 @@ class CaptureControllerTest {
         val recorder = FakeRecorder(mutableListOf())
         val controller = CaptureController(FakeStillSource(mutableListOf()), recorder)
 
-        controller.capture(EngineConfig(includeAudio = false), stillTimestampUs = 0L)
+        controller.capture(EngineConfig(includeAudio = false), stillTimestampUs = { 0L })
 
         assertEquals(false, recorder.audioEnabled)
     }
@@ -62,7 +62,7 @@ class CaptureControllerTest {
         val recorder = FakeRecorder(mutableListOf())
         val controller = CaptureController(FailingStillSource(), recorder)
 
-        val error = runCatching { controller.capture(EngineConfig(), stillTimestampUs = 0L) }.exceptionOrNull()
+        val error = runCatching { controller.capture(EngineConfig(), stillTimestampUs = { 0L }) }.exceptionOrNull()
 
         assertNotNull(error)
         assertTrue(recorder.cancelled)

@@ -21,9 +21,7 @@ class CaptureController(
     private val _state = MutableStateFlow<EngineState>(EngineState.Idle)
     val state: StateFlow<EngineState> = _state.asStateFlow()
 
-    suspend fun capture(config: EngineConfig, stillTimestampUs: Long): CaptureResult {
-        require(stillTimestampUs >= 0) { "stillTimestampUs must be non-negative: $stillTimestampUs" }
-
+    suspend fun capture(config: EngineConfig, stillTimestampUs: () -> Long): CaptureResult {
         _state.value = EngineState.Recording
         var recordingActive = false
         try {
@@ -31,13 +29,15 @@ class CaptureController(
             recordingActive = true
 
             val jpeg = stillSource.captureJpeg()
+            val timestampUs = stillTimestampUs()
+            require(timestampUs >= 0) { "stillTimestampUs must be non-negative: $timestampUs" }
             delay(config.motionDurationMs.milliseconds)
 
             _state.value = EngineState.Muxing
             val mp4 = recorder.stop()
             recordingActive = false
 
-            val result = CaptureResult(mux(jpeg, mp4, MotionPhotoMetadata(stillTimestampUs)))
+            val result = CaptureResult(mux(jpeg, mp4, MotionPhotoMetadata(timestampUs)))
             _state.value = EngineState.Ready(result)
             return result
         } catch (t: Throwable) {
