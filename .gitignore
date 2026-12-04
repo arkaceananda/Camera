@@ -16,3 +16,4 @@
 /engine/build
 .kotlin/
 *.apk
+/app/release/

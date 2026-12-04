@@ -8,8 +8,10 @@ import androidx.annotation.RequiresPermission
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.video.FileOutputOptions
+import androidx.camera.video.FallbackStrategy
 import androidx.camera.video.PendingRecording
 import androidx.camera.video.Quality
 import androidx.camera.video.QualitySelector
@@ -39,6 +41,8 @@ class CameraXBackend(
 
     private var provider: ProcessCameraProvider? = null
     private var imageCapture: ImageCapture? = null
+    private var preview: Preview? = null
+    private var surfaceProvider: Preview.SurfaceProvider? = null
     private var recorder: Recorder? = null
     private var recording: Recording? = null
     private var finalizeDeferred: CompletableDeferred<Result<Unit>>? = null
@@ -54,8 +58,12 @@ class CameraXBackend(
         requirePermission(Manifest.permission.CAMERA)
 
         val cameraProvider = ProcessCameraProvider.getInstance(context).awaitFuture()
+        val qualitySelector = QualitySelector.from(
+            Quality.HD,
+            FallbackStrategy.lowerQualityOrHigherThan(Quality.SD),
+        )
         val videoRecorder = Recorder.Builder()
-            .setQualitySelector(QualitySelector.from(Quality.HD))
+            .setQualitySelector(qualitySelector)
             .setAudioMimeType(AAC_AUDIO_MIME_TYPE)
             .build()
 
@@ -63,13 +71,28 @@ class CameraXBackend(
             .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
             .build()
         val videoCapture = VideoCapture.withOutput(videoRecorder)
+        val previewUseCase = Preview.Builder().build()
+        surfaceProvider?.let { previewUseCase.surfaceProvider = it }
 
         cameraProvider.unbindAll()
-        cameraProvider.bindToLifecycle(lifecycleOwner, cameraSelector, stillCapture, videoCapture)
+        cameraProvider.bindToLifecycle(
+            lifecycleOwner,
+            cameraSelector,
+            previewUseCase,
+            stillCapture,
+            videoCapture,
+        )
 
         provider = cameraProvider
+        preview = previewUseCase
         recorder = videoRecorder
         imageCapture = stillCapture
+    }
+
+    /** Sets the surface provider for the live preview (call when the PreviewView is ready). */
+    fun setPreviewSurfaceProvider(provider: Preview.SurfaceProvider?) {
+        this.surfaceProvider = provider
+        preview?.surfaceProvider = provider
     }
 
     override suspend fun captureJpeg(): ByteArray {
@@ -153,6 +176,8 @@ class CameraXBackend(
     fun close() {
         provider?.unbindAll()
         provider = null
+        preview = null
+        surfaceProvider = null
         imageCapture = null
         recorder = null
         executor.shutdown()
@@ -160,7 +185,13 @@ class CameraXBackend(
 
     private suspend fun <T> ListenableFuture<T>.awaitFuture(): T = suspendCancellableCoroutine { continuation ->
         addListener(
-            { if (continuation.isActive) continuation.resume(get()) },
+            {
+                try {
+                    if (continuation.isActive) continuation.resume(get())
+                } catch (e: Exception) {
+                    if (continuation.isActive) continuation.resumeWith(Result.failure(e))
+                }
+            },
             executor,
         )
         continuation.invokeOnCancellation { cancel(false) }
