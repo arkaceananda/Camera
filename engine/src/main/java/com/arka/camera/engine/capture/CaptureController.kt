@@ -1,0 +1,50 @@
+package com.arka.camera.engine.capture
+
+import com.arka.camera.engine.api.CaptureResult
+import com.arka.camera.engine.api.EngineConfig
+import com.arka.camera.engine.api.EngineState
+import com.arka.camera.engine.format.MotionPhotoMetadata
+import com.arka.camera.engine.muxer.MotionPhotoFile
+import com.arka.camera.engine.muxer.MotionPhotoMuxer
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlin.time.Duration.Companion.milliseconds
+
+/** Orchestrates recording, still capture and muxing for one Motion Photo. */
+class CaptureController(
+    private val stillSource: StillImageSource,
+    private val recorder: MotionVideoRecorder,
+    private val mux: (ByteArray, ByteArray, MotionPhotoMetadata) -> MotionPhotoFile = MotionPhotoMuxer::mux,
+) {
+    private val _state = MutableStateFlow<EngineState>(EngineState.Idle)
+    val state: StateFlow<EngineState> = _state.asStateFlow()
+
+    suspend fun capture(config: EngineConfig, stillTimestampUs: () -> Long): CaptureResult {
+        _state.value = EngineState.Recording
+        var recordingActive = false
+        try {
+            recorder.start(config.includeAudio)
+            recordingActive = true
+
+            val jpeg = stillSource.captureJpeg()
+            val timestampUs = stillTimestampUs()
+            require(timestampUs >= 0) { "stillTimestampUs must be non-negative: $timestampUs" }
+            delay(config.motionDurationMs.milliseconds)
+
+            _state.value = EngineState.Muxing
+            val mp4 = recorder.stop()
+            recordingActive = false
+
+            val result = CaptureResult(mux(jpeg, mp4, MotionPhotoMetadata(timestampUs)))
+            _state.value = EngineState.Ready(result)
+            return result
+        } catch (t: Throwable) {
+            _state.value = EngineState.Failed(t)
+            throw t
+        } finally {
+            if (recordingActive) recorder.cancel()
+        }
+    }
+}
