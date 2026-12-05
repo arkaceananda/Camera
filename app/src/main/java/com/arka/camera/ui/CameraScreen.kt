@@ -4,6 +4,7 @@ import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.camera.core.ImageCapture
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -27,6 +28,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -41,11 +43,11 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.arka.camera.engine.api.CaptureResult
 import com.arka.camera.engine.api.EngineConfig
 import com.arka.camera.engine.api.EngineState
@@ -57,6 +59,7 @@ import com.arka.camera.ui.theme.CameraTheme
 import com.arka.camera.ui.theme.LocalCameraColors
 import java.io.File
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Apple iOS-style Camera Screen:
@@ -99,6 +102,14 @@ fun CameraScreen() {
     var stillFormat by remember { mutableStateOf(StillFormat.JPEG) }
     var screenFlashOn by remember { mutableStateOf(false) }
     var motionPhotoOn by remember { mutableStateOf(true) }
+    var aspectRatioIndex by remember { mutableIntStateOf(0) }
+    var showAspectRatioFade by remember { mutableStateOf(false) }
+
+    // CameraX supports only RATIO_16_9 and RATIO_4_3 (in portrait: 9:16 and 3:4)
+    val aspectRatios = listOf(
+        "9:16" to AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY,
+        "3:4" to AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY,
+    )
 
     val state by engine.state.collectAsState()
 
@@ -135,7 +146,7 @@ fun CameraScreen() {
                 if (uri != null) {
                     lastResultUri = uri
                 }
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 // UI reflects failure via EngineState.Failed.
             } finally {
                 screenFlashOn = false
@@ -161,14 +172,35 @@ fun CameraScreen() {
                 )
             }
 
+            // Aspect ratio switch fade — hides camera stream restart flicker
+            if (showAspectRatioFade) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black),
+                )
+            }
+
             // Top Apple Camera Status Bar
-            Row(
+            // When 3:4: wrap in a black container so badges sit on solid bar
+            // When 9:16: badges float over fullscreen preview (no container)
+            val is43 = engine.backend.aspectRatioStrategy.preferredAspectRatio ==
+                androidx.camera.core.AspectRatio.RATIO_4_3
+
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 44.dp, start = 20.dp, end = 20.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                    .then(
+                        if (is43) Modifier.background(colors.glassDark)
+                        else Modifier
+                    )
+                    .padding(top = 44.dp, start = 20.dp, end = 20.dp, bottom = if (is43) 12.dp else 0.dp),
             ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                 // Flash Button (Interactive & functional)
                 Box(
                     modifier = Modifier
@@ -250,16 +282,29 @@ fun CameraScreen() {
                     }
                 }
 
-                // Aspect Ratio & Quality Badge
+                // Aspect Ratio Badge (clickable: cycles 9:16 ↔ 3:4)
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(14.dp))
                         .background(colors.glassDark)
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                        .clickable {
+                            val next = (aspectRatioIndex + 1) % aspectRatios.size
+                            if (next != aspectRatioIndex) {
+                                aspectRatioIndex = next
+                                // Show fade to hide camera stream restart flicker
+                                showAspectRatioFade = true
+                                scope.launch {
+                                    engine.setAspectRatio(aspectRatios[next].second)
+                                    kotlinx.coroutines.delay(150.milliseconds)
+                                    showAspectRatioFade = false
+                                }
+                            }
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = "16:9",
+                        text = aspectRatios[aspectRatioIndex].first,
                         style = TextStyle(
                             color = Color.White,
                             fontWeight = FontWeight.SemiBold,
@@ -300,8 +345,9 @@ fun CameraScreen() {
                     ) {
                         // toggle knob drawn by background color
                     }
-                }
-            }
+                } // end JPEG/HEIC toggle Row
+            } // end main badges Row
+            } // end black container Box (only visible when 3:4)
 
             // Bottom Apple Controls Section
             Column(
@@ -428,7 +474,7 @@ private fun decodeJpegThumbnail(container: ByteArray): ImageBitmap? {
     return try {
         val androidBitmap = BitmapFactory.decodeByteArray(container, 0, container.size)
         if (androidBitmap != null) androidBitmap.asImageBitmap() else null
-    } catch (e: Exception) {
+    } catch (_: Exception) {
         null
     }
 }

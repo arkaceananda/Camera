@@ -66,6 +66,10 @@ class CameraXBackend(
     var isFrontCamera: Boolean = false
         private set
 
+    /** Current aspect ratio strategy for preview + capture + video. */
+    var aspectRatioStrategy: AspectRatioStrategy = AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY
+        private set
+
     /** Screen flash / "ring light" for front camera. True = overlay should be bright. */
     var screenFlashEnabled: Boolean = false
         private set
@@ -92,7 +96,7 @@ class CameraXBackend(
             .build()
 
         val resolutionSelector = ResolutionSelector.Builder()
-            .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
+            .setAspectRatioStrategy(aspectRatioStrategy)
             .setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY)
             .build()
 
@@ -149,6 +153,57 @@ class CameraXBackend(
     fun setPreviewSurfaceProvider(provider: Preview.SurfaceProvider?) {
         this.surfaceProvider = provider
         preview?.surfaceProvider = provider
+    }
+
+    /**
+     * Changes the aspect ratio (9:16 ↔ 3:4) with minimal visual disruption.
+     *
+     * Instead of tearing down the entire camera (unbindAll → null → open), this keeps
+     * the ProcessCameraProvider and Recorder alive, rebuilds only Preview + ImageCapture
+     * + VideoCapture with the new ResolutionSelector, and rebinds immediately.
+     * The gap between unbind and rebind is a single frame or less on most devices.
+     */
+    suspend fun setAspectRatio(strategy: AspectRatioStrategy) {
+        if (strategy == aspectRatioStrategy) return
+        aspectRatioStrategy = strategy
+
+        val cameraProvider = provider ?: return // not open yet; strategy applied on next open()
+        val videoRecorder = recorder ?: return
+        val savedSurfaceProvider = surfaceProvider
+
+        // Build new use cases with the new aspect ratio
+        val resolutionSelector = ResolutionSelector.Builder()
+            .setAspectRatioStrategy(aspectRatioStrategy)
+            .setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY)
+            .build()
+
+        val newImageCapture = ImageCapture.Builder()
+            .setResolutionSelector(resolutionSelector)
+            .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
+            .setFlashMode(flashMode)
+            .setOutputFormat(ImageCapture.OUTPUT_FORMAT_JPEG)
+            .build()
+
+        val newPreview = Preview.Builder()
+            .setResolutionSelector(resolutionSelector)
+            .build()
+        savedSurfaceProvider?.let { newPreview.surfaceProvider = it }
+
+        val newVideoCapture = VideoCapture.withOutput(videoRecorder)
+
+        // Swap use cases: unbind old, immediately bind new.
+        // Provider and Recorder are NOT torn down, so the camera stream restarts fast.
+        cameraProvider.unbindAll()
+        cameraProvider.bindToLifecycle(
+            lifecycleOwner,
+            currentCameraSelector,
+            newPreview,
+            newImageCapture,
+            newVideoCapture,
+        )
+
+        preview = newPreview
+        imageCapture = newImageCapture
     }
 
     override suspend fun captureJpeg(): ByteArray {

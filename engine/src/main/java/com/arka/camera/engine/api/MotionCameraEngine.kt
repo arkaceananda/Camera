@@ -2,6 +2,7 @@ package com.arka.camera.engine.api
 
 import android.content.Context
 import androidx.camera.core.Preview.SurfaceProvider
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.lifecycle.LifecycleOwner
 import com.arka.camera.engine.capture.CameraXBackend
 import com.arka.camera.engine.capture.CaptureController
@@ -54,6 +55,9 @@ class MotionCameraEngine(
     }
 
     suspend fun toggleCamera() = backend.toggleCamera()
+
+    /** Changes aspect ratio (9:16, 3:4, 1:1, etc.) and rebuilds camera use cases. */
+    suspend fun setAspectRatio(strategy: AspectRatioStrategy) = backend.setAspectRatio(strategy)
 
     var flashMode: Int
         get() = backend.flashMode
