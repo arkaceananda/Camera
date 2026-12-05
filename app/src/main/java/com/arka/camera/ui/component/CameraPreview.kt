@@ -22,7 +22,11 @@ fun CameraPreview(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val previewView = remember { PreviewView(context) }
+    val previewView = remember {
+        PreviewView(context).apply {
+            scaleType = PreviewView.ScaleType.FILL_CENTER
+        }
+    }
 
     LaunchedEffect(previewView, backend) {
         backend.setPreviewSurfaceProvider(previewView.surfaceProvider)

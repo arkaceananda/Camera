@@ -33,5 +33,13 @@ class MotionCameraEngine(
         backend.setPreviewSurfaceProvider(provider)
     }
 
+    suspend fun toggleCamera() = backend.toggleCamera()
+
+    var flashMode: Int
+        get() = backend.flashMode
+        set(value) {
+            backend.flashMode = value
+        }
+
     fun release() = backend.close()
 }

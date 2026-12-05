@@ -3,6 +3,7 @@ package com.arka.camera.ui
 import android.content.ContentValues
 import android.content.Context
 import android.media.MediaScannerConnection
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
@@ -14,7 +15,7 @@ import java.io.FileOutputStream
  */
 object GallerySaver {
 
-    fun saveToGallery(context: Context, jpegBytes: ByteArray): Boolean {
+    fun saveToGallery(context: Context, jpegBytes: ByteArray): Uri? {
         return try {
             val filename = "MOTION_${System.currentTimeMillis()}.jpg"
 
@@ -27,7 +28,7 @@ object GallerySaver {
                 }
                 val resolver = context.contentResolver
                 val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                    ?: return false
+                    ?: return null
 
                 resolver.openOutputStream(uri)?.use { stream ->
                     stream.write(jpegBytes)
@@ -36,7 +37,7 @@ object GallerySaver {
                 values.clear()
                 values.put(MediaStore.Images.Media.IS_PENDING, 0)
                 resolver.update(uri, values, null, null)
-                true
+                uri
             } else {
                 val picturesDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
                 val targetDir = File(picturesDir, "MotionCamera")
@@ -47,17 +48,25 @@ object GallerySaver {
                     stream.write(jpegBytes)
                 }
 
+                val uriString = MediaStore.Images.Media.insertImage(
+                    context.contentResolver,
+                    file.absolutePath,
+                    filename,
+                    null,
+                )
+
                 MediaScannerConnection.scanFile(
                     context,
                     arrayOf(file.absolutePath),
                     arrayOf("image/jpeg"),
                     null,
                 )
-                true
+
+                uriString?.let { Uri.parse(it) }
             }
         } catch (e: Exception) {
             e.printStackTrace()
-            false
+            null
         }
     }
 }

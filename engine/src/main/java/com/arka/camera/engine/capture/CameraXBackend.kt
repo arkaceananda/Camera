@@ -9,6 +9,9 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.video.FileOutputOptions
 import androidx.camera.video.FallbackStrategy
@@ -35,7 +38,7 @@ class CameraXBackend(
     private val context: Context,
     private val lifecycleOwner: LifecycleOwner,
     private val outputDirectory: File,
-    private val cameraSelector: CameraSelector = CameraSelector.DEFAULT_BACK_CAMERA,
+    initialCameraSelector: CameraSelector = CameraSelector.DEFAULT_BACK_CAMERA,
     private val executor: ExecutorService = Executors.newSingleThreadExecutor(),
 ) : StillImageSource, MotionVideoRecorder {
 
@@ -53,13 +56,21 @@ class CameraXBackend(
     var lastVideoFile: File? = null
         private set
 
+    var flashMode: Int = ImageCapture.FLASH_MODE_AUTO
+        set(value) {
+            field = value
+            imageCapture?.flashMode = value
+        }
+
+    private var currentCameraSelector: CameraSelector = initialCameraSelector
+
     suspend fun open() {
         if (imageCapture != null) return
         requirePermission(Manifest.permission.CAMERA)
 
         val cameraProvider = ProcessCameraProvider.getInstance(context).awaitFuture()
         val qualitySelector = QualitySelector.from(
-            Quality.HD,
+            Quality.HIGHEST,
             FallbackStrategy.lowerQualityOrHigherThan(Quality.SD),
         )
         val videoRecorder = Recorder.Builder()
@@ -67,17 +78,26 @@ class CameraXBackend(
             .setAudioMimeType(AAC_AUDIO_MIME_TYPE)
             .build()
 
+        val resolutionSelector = ResolutionSelector.Builder()
+            .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
+            .setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY)
+            .build()
+
         val stillCapture = ImageCapture.Builder()
-            .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+            .setResolutionSelector(resolutionSelector)
+            .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
+            .setFlashMode(flashMode)
             .build()
         val videoCapture = VideoCapture.withOutput(videoRecorder)
-        val previewUseCase = Preview.Builder().build()
+        val previewUseCase = Preview.Builder()
+            .setResolutionSelector(resolutionSelector)
+            .build()
         surfaceProvider?.let { previewUseCase.surfaceProvider = it }
 
         cameraProvider.unbindAll()
         cameraProvider.bindToLifecycle(
             lifecycleOwner,
-            cameraSelector,
+            currentCameraSelector,
             previewUseCase,
             stillCapture,
             videoCapture,
@@ -87,6 +107,20 @@ class CameraXBackend(
         preview = previewUseCase
         recorder = videoRecorder
         imageCapture = stillCapture
+    }
+
+    suspend fun toggleCamera() {
+        currentCameraSelector = if (currentCameraSelector == CameraSelector.DEFAULT_BACK_CAMERA) {
+            CameraSelector.DEFAULT_FRONT_CAMERA
+        } else {
+            CameraSelector.DEFAULT_BACK_CAMERA
+        }
+        provider?.unbindAll()
+        provider = null
+        imageCapture = null
+        preview = null
+        recorder = null
+        open()
     }
 
     /** Sets the surface provider for the live preview (call when the PreviewView is ready). */

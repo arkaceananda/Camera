@@ -16,12 +16,14 @@ import androidx.compose.runtime.CompositionLocalProvider
  * Accents are crisp white (iOS shutter style) with dark on-accent text.
  */
 data class CameraColors(
-    val background: Color = Color(0xFF0B1021),
-    val surface: Color = Color(0x2AFFFFFF),
-    val surfaceBright: Color = Color(0x45FFFFFF),
-    val border: Color = Color(0x60FFFFFF),
+    val background: Color = Color(0xFF000000),
+    val surface: Color = Color(0x33FFFFFF),
+    val surfaceBright: Color = Color(0x55FFFFFF),
+    val border: Color = Color(0x40FFFFFF),
     val accent: Color = Color.White,
-    val onAccent: Color = Color(0xFF0B1021),
+    val appleYellow: Color = Color(0xFFFFCC00),
+    val glassDark: Color = Color(0x66000000),
+    val onAccent: Color = Color(0xFF000000),
     val textPrimary: Color = Color.White,
     val textSecondary: Color = Color(0x99FFFFFF),
     val iconTertiary: Color = Color(0x66FFFFFF),
