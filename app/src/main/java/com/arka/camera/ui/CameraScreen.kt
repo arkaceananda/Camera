@@ -97,6 +97,7 @@ fun CameraScreen() {
     var isCapturing by remember { mutableStateOf(false) }
     var flashState by remember { mutableStateOf("AUTO") }
     var stillFormat by remember { mutableStateOf(StillFormat.JPEG) }
+    var screenFlashOn by remember { mutableStateOf(false) }
 
     val state by engine.state.collectAsState()
 
@@ -121,13 +122,18 @@ fun CameraScreen() {
         isCapturing = true
         scope.launch {
             try {
-                val result = engine.capture(stillFormat = stillFormat)
+                // Screen flash (ring light) for front camera: brighten while capturing.
+                val enableFlash = flashState == "ON" && engine.backend.isFrontCamera
+                screenFlashOn = enableFlash
+                val result = engine.capture(stillFormat = stillFormat, enableScreenFlash = enableFlash)
                 val uri = GallerySaver.saveToGallery(context, result.motionPhoto.bytes)
                 if (uri != null) {
                     lastResultUri = uri
                 }
             } catch (e: Exception) {
                 // UI reflects failure via EngineState.Failed.
+            } finally {
+                screenFlashOn = false
             }
         }
     }
@@ -140,6 +146,15 @@ fun CameraScreen() {
         ) {
             // Fullscreen 16:9 Portrait Camera Preview
             CameraPreview(backend = engine.backend, modifier = Modifier.fillMaxSize())
+
+            // Screen flash / "ring light" overlay for front camera
+            if (screenFlashOn) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0x66FFFFFF)),
+                )
+            }
 
             // Top Apple Camera Status Bar
             Row(

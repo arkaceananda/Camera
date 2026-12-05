@@ -3,6 +3,7 @@ package com.arka.camera.engine.capture
 import com.arka.camera.engine.api.CaptureResult
 import com.arka.camera.engine.api.EngineConfig
 import com.arka.camera.engine.api.EngineState
+import com.arka.camera.engine.capture.CameraXBackend
 import com.arka.camera.engine.format.GyroSample
 import com.arka.camera.engine.format.MotionPhotoMetadata
 import com.arka.camera.engine.format.StillFormat
@@ -29,6 +30,7 @@ class CaptureController(
         stillTimestampUs: () -> Long,
         gyroSamples: List<GyroSample> = emptyList(),
         stillFormat: StillFormat = StillFormat.JPEG,
+        enableScreenFlash: Boolean = false,
     ): CaptureResult {
         _state.value = EngineState.Recording
         var recordingActive = false
@@ -36,7 +38,15 @@ class CaptureController(
             recorder.start(config.includeAudio)
             recordingActive = true
 
+            // Screen flash / "ring light" for front camera: brighten the overlay while
+            // capturing the still, then turn it off immediately after.
+            if (enableScreenFlash && stillSource is CameraXBackend && stillSource.isFrontCamera) {
+                stillSource.setScreenFlash(true)
+            }
+
             val jpeg = stillSource.captureJpeg()
+            // Turn screen flash off immediately after the still is captured.
+            (stillSource as? CameraXBackend)?.setScreenFlash(false)
             val timestampUs = stillTimestampUs()
             require(timestampUs >= 0) { "stillTimestampUs must be non-negative: $timestampUs" }
             delay(config.motionDurationMs.milliseconds)
@@ -59,6 +69,7 @@ class CaptureController(
             throw t
         } finally {
             if (recordingActive) recorder.cancel()
+            (stillSource as? CameraXBackend)?.setScreenFlash(false)
         }
     }
 }

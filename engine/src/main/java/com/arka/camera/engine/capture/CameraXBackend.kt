@@ -62,6 +62,19 @@ class CameraXBackend(
             imageCapture?.flashMode = value
         }
 
+    /** True when the active camera is front-facing (selfie). */
+    var isFrontCamera: Boolean = false
+        private set
+
+    /** Screen flash / "ring light" for front camera. True = overlay should be bright. */
+    var screenFlashEnabled: Boolean = false
+        private set
+
+    /** Sets screen flash state; UI layer reads this to show/hide the bright overlay. */
+    fun setScreenFlash(enabled: Boolean) {
+        screenFlashEnabled = enabled
+    }
+
     private var currentCameraSelector: CameraSelector = initialCameraSelector
 
     suspend fun open() {
@@ -114,6 +127,7 @@ class CameraXBackend(
         preview = previewUseCase
         recorder = videoRecorder
         imageCapture = stillCapture
+        isFrontCamera = currentCameraSelector == CameraSelector.DEFAULT_FRONT_CAMERA
     }
 
     suspend fun toggleCamera() {
@@ -122,6 +136,7 @@ class CameraXBackend(
         } else {
             CameraSelector.DEFAULT_BACK_CAMERA
         }
+        isFrontCamera = currentCameraSelector == CameraSelector.DEFAULT_FRONT_CAMERA
         provider?.unbindAll()
         provider = null
         imageCapture = null

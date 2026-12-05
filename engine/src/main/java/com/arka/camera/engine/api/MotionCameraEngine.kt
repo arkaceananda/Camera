@@ -29,14 +29,20 @@ class MotionCameraEngine(
     /**
      * Capture one Motion Photo.
      *
-     * @param stillFormat override the still format for this capture (defaults to [config.stillFormat]).
+     * @param stillFormat override the still format for this capture (defaults to EngineConfig.stillFormat).
      *   The chosen format is written into XMP `Item:Mime` for the Primary item.
+     * @param enableScreenFlash when true and the active camera is front-facing, brighten the
+     *   screen overlay during still capture (acts as a "ring light" for front camera flash).
      */
-    suspend fun capture(stillFormat: StillFormat = config.stillFormat): CaptureResult =
+    suspend fun capture(
+        stillFormat: StillFormat = config.stillFormat,
+        enableScreenFlash: Boolean = false,
+    ): CaptureResult =
         controller.capture(
             config,
             stillTimestampUs = { backend.lastStillTimestampUs },
             stillFormat = stillFormat,
+            enableScreenFlash = enableScreenFlash,
         )
 
     /** Wires the live preview surface provider (call when the PreviewView is ready). */
