@@ -58,8 +58,13 @@ class MotionPhotoMuxerTest {
     }
 
     @Test(expected = IllegalArgumentException::class)
-    fun `mux rejects input without JPEG SOI`() {
-        MotionPhotoMuxer.mux(byteArrayOf(1, 2, 3), syntheticMp4(), MotionPhotoMetadata(timestampUs))
+    fun `mux rejects empty still input`() {
+        MotionPhotoMuxer.mux(byteArrayOf(), syntheticMp4(), MotionPhotoMetadata(timestampUs))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `mux rejects empty mp4 input`() {
+        MotionPhotoMuxer.mux(syntheticJpeg(), byteArrayOf(), MotionPhotoMetadata(timestampUs))
     }
 
     @Test

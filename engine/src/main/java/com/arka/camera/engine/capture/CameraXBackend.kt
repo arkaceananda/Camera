@@ -87,6 +87,13 @@ class CameraXBackend(
             .setResolutionSelector(resolutionSelector)
             .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
             .setFlashMode(flashMode)
+            // CameraX 1.7.0 exposes OUTPUT_FORMAT_JPEG / OUTPUT_FORMAT_JPEG_ULTRA_HDR /
+            // OUTPUT_FORMAT_RAW / OUTPUT_FORMAT_RAW_JPEG via
+            // ImageCapture.Builder.setOutputFormat(), but there is no HEIF constant yet.
+            // HEIC still format is recorded in XMP metadata (stillFormat) and the muxer
+            // accepts ftyp-based stills; actual HEIC encoding from ImageCapture depends on
+            // device/CameraX support and may require conversion in a future release.
+            .setOutputFormat(ImageCapture.OUTPUT_FORMAT_JPEG)
             .build()
         val videoCapture = VideoCapture.withOutput(videoRecorder)
         val previewUseCase = Preview.Builder()

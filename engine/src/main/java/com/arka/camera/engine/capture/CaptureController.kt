@@ -5,6 +5,7 @@ import com.arka.camera.engine.api.EngineConfig
 import com.arka.camera.engine.api.EngineState
 import com.arka.camera.engine.format.GyroSample
 import com.arka.camera.engine.format.MotionPhotoMetadata
+import com.arka.camera.engine.format.StillFormat
 import com.arka.camera.engine.muxer.MotionPhotoFile
 import com.arka.camera.engine.muxer.MotionPhotoMp4MetadataWriter
 import com.arka.camera.engine.muxer.MotionPhotoMuxer
@@ -27,6 +28,7 @@ class CaptureController(
         config: EngineConfig,
         stillTimestampUs: () -> Long,
         gyroSamples: List<GyroSample> = emptyList(),
+        stillFormat: StillFormat = StillFormat.JPEG,
     ): CaptureResult {
         _state.value = EngineState.Recording
         var recordingActive = false
@@ -48,7 +50,7 @@ class CaptureController(
             val mp4WithMetadata = MotionPhotoMp4MetadataWriter.inject(mp4, gyroSamples)
 
             val result = CaptureResult(
-                mux(jpeg, mp4WithMetadata, MotionPhotoMetadata(timestampUs, gyroSamples)),
+                mux(jpeg, mp4WithMetadata, MotionPhotoMetadata(timestampUs, gyroSamples, stillFormat)),
             )
             _state.value = EngineState.Ready(result)
             return result

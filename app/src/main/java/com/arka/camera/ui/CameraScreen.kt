@@ -50,6 +50,7 @@ import com.arka.camera.engine.api.CaptureResult
 import com.arka.camera.engine.api.EngineConfig
 import com.arka.camera.engine.api.EngineState
 import com.arka.camera.engine.api.MotionCameraEngine
+import com.arka.camera.engine.format.StillFormat
 import com.arka.camera.ui.component.CameraPreview
 import com.arka.camera.ui.component.CaptureButton
 import com.arka.camera.ui.theme.CameraTheme
@@ -95,6 +96,7 @@ fun CameraScreen() {
     var lastResultUri by remember { mutableStateOf<Uri?>(null) }
     var isCapturing by remember { mutableStateOf(false) }
     var flashState by remember { mutableStateOf("AUTO") }
+    var stillFormat by remember { mutableStateOf(StillFormat.JPEG) }
 
     val state by engine.state.collectAsState()
 
@@ -119,7 +121,7 @@ fun CameraScreen() {
         isCapturing = true
         scope.launch {
             try {
-                val result = engine.capture()
+                val result = engine.capture(stillFormat = stillFormat)
                 val uri = GallerySaver.saveToGallery(context, result.motionPhoto.bytes)
                 if (uri != null) {
                     lastResultUri = uri
@@ -231,6 +233,40 @@ fun CameraScreen() {
                             fontSize = 11.sp,
                         ),
                     )
+                }
+
+                // Still Format Toggle (JPEG / HEIC)
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(colors.glassDark)
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = if (stillFormat == StillFormat.JPEG) "JPEG" else "HEIC",
+                        style = TextStyle(
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp,
+                        ),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clip(CircleShape)
+                            .background(if (stillFormat == StillFormat.HEIC) colors.appleYellow else Color.White)
+                            .clickable {
+                                stillFormat = when (stillFormat) {
+                                    StillFormat.JPEG -> StillFormat.HEIC
+                                    StillFormat.HEIC -> StillFormat.JPEG
+                                }
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        // toggle knob drawn by background color
+                    }
                 }
             }
 

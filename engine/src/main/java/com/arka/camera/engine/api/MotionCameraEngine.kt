@@ -6,6 +6,7 @@ import androidx.lifecycle.LifecycleOwner
 import com.arka.camera.engine.capture.CameraXBackend
 import com.arka.camera.engine.capture.CaptureController
 import kotlinx.coroutines.flow.StateFlow
+import com.arka.camera.engine.format.StillFormat
 import java.io.File
 
 /** Public entry point for producing Motion Photos. */
@@ -25,8 +26,18 @@ class MotionCameraEngine(
         backend.open()
     }
 
-    suspend fun capture(): CaptureResult =
-        controller.capture(config, stillTimestampUs = { backend.lastStillTimestampUs })
+    /**
+     * Capture one Motion Photo.
+     *
+     * @param stillFormat override the still format for this capture (defaults to [config.stillFormat]).
+     *   The chosen format is written into XMP `Item:Mime` for the Primary item.
+     */
+    suspend fun capture(stillFormat: StillFormat = config.stillFormat): CaptureResult =
+        controller.capture(
+            config,
+            stillTimestampUs = { backend.lastStillTimestampUs },
+            stillFormat = stillFormat,
+        )
 
     /** Wires the live preview surface provider (call when the PreviewView is ready). */
     fun setPreviewSurfaceProvider(provider: SurfaceProvider?) {

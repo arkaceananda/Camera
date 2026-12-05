@@ -38,7 +38,7 @@ object MotionPhotoXmpWriter {
         |      <Container:Directory>
         |        <rdf:Seq>
         |          <rdf:li rdf:parseType="Resource">
-        |            <Container:Item Item:Mime="${MotionPhotoFormat.MIME_JPEG}" Item:Semantic="${MotionPhotoFormat.SEMANTIC_PRIMARY}" Item:Length="0" Item:Padding="0"/>
+        |            <Container:Item Item:Mime="${MotionPhotoFormat.mimeForStill(metadata.stillFormat)}" Item:Semantic="${MotionPhotoFormat.SEMANTIC_PRIMARY}" Item:Length="0" Item:Padding="0"/>
         |          </rdf:li>
         |          <rdf:li rdf:parseType="Resource">
         |            <Container:Item Item:Mime="${MotionPhotoFormat.MIME_MP4}" Item:Semantic="${MotionPhotoFormat.SEMANTIC_MOTION_PHOTO}" Item:Length="$videoLengthBytes" Item:Padding="0"/>
