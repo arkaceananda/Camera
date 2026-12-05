@@ -98,6 +98,7 @@ fun CameraScreen() {
     var flashState by remember { mutableStateOf("AUTO") }
     var stillFormat by remember { mutableStateOf(StillFormat.JPEG) }
     var screenFlashOn by remember { mutableStateOf(false) }
+    var motionPhotoOn by remember { mutableStateOf(true) }
 
     val state by engine.state.collectAsState()
 
@@ -125,7 +126,11 @@ fun CameraScreen() {
                 // Screen flash (ring light) for front camera: brighten while capturing.
                 val enableFlash = flashState == "ON" && engine.backend.isFrontCamera
                 screenFlashOn = enableFlash
-                val result = engine.capture(stillFormat = stillFormat, enableScreenFlash = enableFlash)
+                val result = engine.capture(
+                    stillFormat = stillFormat,
+                    enableScreenFlash = enableFlash,
+                    includeMotion = motionPhotoOn,
+                )
                 val uri = GallerySaver.saveToGallery(context, result.motionPhoto.bytes)
                 if (uri != null) {
                     lastResultUri = uri
@@ -198,23 +203,23 @@ fun CameraScreen() {
                     )
                 }
 
-                // Apple Live Motion Badge
+                // Apple Live Motion Badge (toggle on/off)
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(20.dp))
                         .background(colors.glassDark)
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Canvas(modifier = Modifier.size(16.dp)) {
                         drawCircle(
-                            color = colors.appleYellow,
+                            color = if (motionPhotoOn) colors.appleYellow else Color(0x66FFFFFF),
                             center = size.center,
                             radius = 7.dp.toPx(),
                             style = Stroke(width = 1.5.dp.toPx()),
                         )
                         drawCircle(
-                            color = colors.appleYellow,
+                            color = if (motionPhotoOn) colors.appleYellow else Color(0x66FFFFFF),
                             center = size.center,
                             radius = 3.5.dp.toPx(),
                             style = Stroke(width = 1.5.dp.toPx()),
@@ -222,14 +227,27 @@ fun CameraScreen() {
                     }
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = if (isRecording) "RECORDING" else "LIVE PHOTO",
+                        text = if (motionPhotoOn) "LIVE" else "PHOTO",
                         style = TextStyle(
-                            color = if (isRecording) colors.recordRed else colors.appleYellow,
+                            color = if (motionPhotoOn) colors.appleYellow else Color.White,
                             fontWeight = FontWeight.Bold,
                             fontSize = 11.sp,
                             letterSpacing = 0.5.sp,
                         ),
                     )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clip(CircleShape)
+                            .background(if (motionPhotoOn) colors.appleYellow else Color.White)
+                            .clickable {
+                                motionPhotoOn = !motionPhotoOn
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        // toggle knob drawn by background color
+                    }
                 }
 
                 // Aspect Ratio & Quality Badge

@@ -95,6 +95,36 @@ class CaptureControllerTest {
         assertEquals(gyro, readBack)
     }
 
+    @Test
+    fun `capture without motion produces still-only output (no video)`() = runTest {
+        val events = mutableListOf<String>()
+        val recorder = FakeRecorder(events)
+        val controller = CaptureController(FakeStillSource(events), recorder)
+
+        val result = controller.capture(
+            config = EngineConfig(motionDurationMs = 3_000L, includeAudio = true, includeMotion = false),
+            stillTimestampUs = { 1_396_532L },
+        )
+
+        // No recording started, no delay, no stop
+        assertEquals(listOf("still"), events)
+        assertFalse(recorder.cancelled)
+        assertTrue(controller.state.value is EngineState.Ready)
+
+        val resultBytes = result.motionPhoto.bytes
+        // Still-only: JPEG + XMP, no MP4 appended
+        assertEquals(0, result.motionPhoto.videoLengthBytes)
+        assertTrue(resultBytes.size > 0)
+        assertTrue(resultBytes[0] == 0xFF.toByte() && resultBytes[1] == 0xD8.toByte()) // starts with JPEG SOI
+
+        // Reader should still parse it (stillTimestamp present, no video)
+        val parsed = MotionPhotoReader.read(resultBytes)
+        assertNotNull(parsed)
+        assertEquals(1_396_532L, parsed!!.stillTimestampUs)
+        assertEquals(0, parsed.videoLengthBytes)
+        assertTrue(parsed.videoBytes.isEmpty())
+    }
+
     private class FakeStillSource(private val events: MutableList<String>) : StillImageSource {
         override suspend fun captureJpeg(): ByteArray {
             events += "still"

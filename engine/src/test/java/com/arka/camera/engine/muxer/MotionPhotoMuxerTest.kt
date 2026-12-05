@@ -1,11 +1,13 @@
 package com.arka.camera.engine.muxer
 
 import com.arka.camera.engine.format.MotionPhotoMetadata
+import com.arka.camera.engine.format.StillFormat
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.JUnit4
@@ -62,9 +64,19 @@ class MotionPhotoMuxerTest {
         MotionPhotoMuxer.mux(byteArrayOf(), syntheticMp4(), MotionPhotoMetadata(timestampUs))
     }
 
-    @Test(expected = IllegalArgumentException::class)
-    fun `mux rejects empty mp4 input`() {
-        MotionPhotoMuxer.mux(syntheticJpeg(), byteArrayOf(), MotionPhotoMetadata(timestampUs))
+    @Test
+    fun `mux accepts empty mp4 for still-only mode`() {
+        val jpeg = syntheticJpeg()
+        val metadata = MotionPhotoMetadata(timestampUs, stillFormat = StillFormat.JPEG)
+
+        val result = MotionPhotoMuxer.mux(jpeg, byteArrayOf(), metadata)
+
+        // Empty MP4: no video appended
+        assertEquals(0, result.videoLengthBytes)
+        // Bytes should be JPEG + XMP (larger than original JPEG)
+        assertTrue(result.bytes.size > jpeg.size)
+        // Still starts with JPEG SOI marker
+        assertTrue(result.bytes[0] == 0xFF.toByte() && result.bytes[1] == 0xD8.toByte())
     }
 
     @Test

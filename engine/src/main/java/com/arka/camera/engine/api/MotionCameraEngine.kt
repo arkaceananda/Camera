@@ -33,16 +33,19 @@ class MotionCameraEngine(
      *   The chosen format is written into XMP `Item:Mime` for the Primary item.
      * @param enableScreenFlash when true and the active camera is front-facing, brighten the
      *   screen overlay during still capture (acts as a "ring light" for front camera flash).
+     * @param includeMotion when false, captures a still-only photo (no motion video, no 3s delay).
      */
     suspend fun capture(
         stillFormat: StillFormat = config.stillFormat,
         enableScreenFlash: Boolean = false,
+        includeMotion: Boolean = config.includeMotion,
     ): CaptureResult =
         controller.capture(
             config,
             stillTimestampUs = { backend.lastStillTimestampUs },
             stillFormat = stillFormat,
             enableScreenFlash = enableScreenFlash,
+            includeMotion = includeMotion,
         )
 
     /** Wires the live preview surface provider (call when the PreviewView is ready). */

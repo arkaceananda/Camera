@@ -33,15 +33,14 @@ object MotionPhotoMuxer {
 
     fun mux(still: ByteArray, mp4: ByteArray, metadata: MotionPhotoMetadata): MotionPhotoFile {
         require(still.isNotEmpty()) { "still must not be empty" }
-        require(mp4.isNotEmpty()) { "mp4 must not be empty" }
 
         val xmp = MotionPhotoXmpWriter.write(metadata, mp4.size)
 
         val bytes = if (isJpeg(still)) {
-            // JPEG: SOI(2 bytes) + APP1(XMP) + rest of JPEG + MP4
+            // JPEG: SOI(2 bytes) + APP1(XMP) + rest of JPEG + MP4 (may be empty)
             still.copyOfRange(0, 2) + xmp + still.copyOfRange(2, still.size) + mp4
         } else {
-            // HEIC/other: still + APP1(XMP) + MP4
+            // HEIC/other: still + APP1(XMP) + MP4 (may be empty)
             still + xmp + mp4
         }
 

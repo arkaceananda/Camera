@@ -7,7 +7,7 @@ import com.arka.camera.engine.format.MotionPhotoMetadata
 object MotionPhotoXmpWriter {
 
     fun write(metadata: MotionPhotoMetadata, videoLengthBytes: Int): ByteArray {
-        require(videoLengthBytes > 0) { "videoLengthBytes must be positive: $videoLengthBytes" }
+        require(videoLengthBytes >= 0) { "videoLengthBytes must be non-negative: $videoLengthBytes" }
 
         val payload = MotionPhotoFormat.XMP_HEADER.toByteArray(Charsets.US_ASCII) +
             buildXmp(metadata, videoLengthBytes).toByteArray(Charsets.UTF_8)

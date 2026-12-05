@@ -31,12 +31,15 @@ class CaptureController(
         gyroSamples: List<GyroSample> = emptyList(),
         stillFormat: StillFormat = StillFormat.JPEG,
         enableScreenFlash: Boolean = false,
+        includeMotion: Boolean = true,
     ): CaptureResult {
         _state.value = EngineState.Recording
         var recordingActive = false
         try {
-            recorder.start(config.includeAudio)
-            recordingActive = true
+            if (config.includeMotion) {
+                recorder.start(config.includeAudio)
+                recordingActive = true
+            }
 
             // Screen flash / "ring light" for front camera: brighten the overlay while
             // capturing the still, then turn it off immediately after.
@@ -49,21 +52,31 @@ class CaptureController(
             (stillSource as? CameraXBackend)?.setScreenFlash(false)
             val timestampUs = stillTimestampUs()
             require(timestampUs >= 0) { "stillTimestampUs must be non-negative: $timestampUs" }
-            delay(config.motionDurationMs.milliseconds)
 
-            _state.value = EngineState.Muxing
-            val mp4 = recorder.stop()
-            recordingActive = false
+            if (config.includeMotion) {
+                delay(config.motionDurationMs.milliseconds)
 
-            // Inject the gyroscope metadata track into the MP4 before XMP indexes it, so
-            // Item:Length in XMP matches the final MP4 byte length.
-            val mp4WithMetadata = MotionPhotoMp4MetadataWriter.inject(mp4, gyroSamples)
+                _state.value = EngineState.Muxing
+                val mp4 = recorder.stop()
+                recordingActive = false
 
-            val result = CaptureResult(
-                mux(jpeg, mp4WithMetadata, MotionPhotoMetadata(timestampUs, gyroSamples, stillFormat)),
-            )
-            _state.value = EngineState.Ready(result)
-            return result
+                // Inject the gyroscope metadata track into the MP4 before XMP indexes it, so
+                // Item:Length in XMP matches the final MP4 byte length.
+                val mp4WithMetadata = MotionPhotoMp4MetadataWriter.inject(mp4, gyroSamples)
+
+                val result = CaptureResult(
+                    mux(jpeg, mp4WithMetadata, MotionPhotoMetadata(timestampUs, gyroSamples, stillFormat)),
+                )
+                _state.value = EngineState.Ready(result)
+                return result
+            } else {
+                // Still-only: no motion video. Mux with empty MP4 (videoLengthBytes = 0).
+                val result = CaptureResult(
+                    mux(jpeg, ByteArray(0), MotionPhotoMetadata(timestampUs, gyroSamples, stillFormat)),
+                )
+                _state.value = EngineState.Ready(result)
+                return result
+            }
         } catch (t: Throwable) {
             _state.value = EngineState.Failed(t)
             throw t

@@ -43,6 +43,16 @@ object MotionPhotoReader {
         val timestampUs = timestampRegex.find(xmp)?.groupValues?.get(1)?.toLongOrNull() ?: return null
         val declaredLength = videoLengthRegex.find(xmp)?.groupValues?.get(1)?.toIntOrNull() ?: return null
 
+        // Still-only mode: no MP4 appended, videoLengthBytes = 0
+        if (declaredLength == 0) {
+            return ParsedMotionPhoto(
+                stillTimestampUs = timestampUs,
+                videoLengthBytes = 0,
+                videoOffset = bytes.size,
+                videoBytes = ByteArray(0),
+            )
+        }
+
         val ftyp = indexOfAscii(bytes, "ftyp", startFrom = xmpEndOffset) ?: return null
         val videoOffset = ftyp - 4
         val declaredEnd = videoOffset + declaredLength
